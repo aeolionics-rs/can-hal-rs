@@ -54,6 +54,11 @@ pub trait Recover {
     /// no longer [`BusState::BusOff`], or, on a channel read with
     /// [`ReceiveEvents`](crate::ReceiveEvents), wait for an
     /// [`Event::BusStateChanged`](crate::Event::BusStateChanged) of [`BusState::ErrorActive`].
+    ///
+    /// If the controller isn't bus-off, or its recovery is already under way, this does nothing
+    /// and returns `Ok(())`: it never disturbs a controller on the bus, nor restarts a
+    /// recovery. So a caller can call it on any `BusStateChanged(BusOff)` without checking the
+    /// state first, which could have changed by then anyway.
     fn recover(&mut self) -> Result<(), Self::Error>;
 }
 
