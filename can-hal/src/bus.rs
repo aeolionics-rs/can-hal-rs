@@ -19,6 +19,28 @@ pub enum BusState {
     BusOff,
 }
 
+/// The kind of a bus error, as a controller tells it ([`Event::BusError`](crate::Event::BusError)).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum BusErrorKind {
+    /// A bit read back other than it was sent, the controller not saying which way.
+    Bit,
+    /// A recessive bit sent and read back dominant.
+    BitRecessive,
+    /// A dominant bit sent and read back recessive.
+    BitDominant,
+    /// More than five equal bits in a row.
+    Stuff,
+    /// A fixed-form field held an illegal bit.
+    Form,
+    /// A frame sent wasn't acknowledged.
+    Acknowledgement,
+    /// A frame received didn't match its CRC.
+    Crc,
+    /// An error the controller doesn't say the kind of.
+    Other,
+}
+
 /// Transmit and receive error counters from the CAN controller.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ErrorCounters {
