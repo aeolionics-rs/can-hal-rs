@@ -36,7 +36,7 @@
 use core::fmt;
 use core::time::Duration;
 
-use crate::bus::BusState;
+use crate::bus::{BusErrorKind, BusState};
 use crate::error::CanError;
 use crate::frame::Timestamped;
 
@@ -75,16 +75,28 @@ pub enum Abort {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Failure {
-    /// The controller gave up on the frame without transmitting it: in single-shot mode after a
-    /// failed attempt, or on going bus-off.
+    /// The controller gave up on the frame without transmitting it, for a reason it doesn't
+    /// report.
     GaveUp,
+    /// The controller gave up on the frame after its last attempt lost arbitration: in
+    /// single-shot mode, for instance.
+    ArbitrationLost,
+    /// The controller gave up on the frame after its last attempt ended in a bus error: in
+    /// single-shot mode, or at a limit on retransmissions.
+    BusError,
+    /// The controller went bus-off before the frame was sent.
+    BusOff,
     /// The report of how the frame's transmission ended was lost, for example to a full event
     /// queue. The frame may have been transmitted.
     Unconfirmed,
 }
 
 /// Events reported by a channel.
+///
+/// More kinds of event may be added, so a `match` on one needs a wildcard arm; a caller can
+/// pass over the kinds it doesn't use.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub enum Event<F, T> {
     /// A frame received from the bus.
     Received(Timestamped<F, T>),
@@ -97,6 +109,21 @@ pub enum Event<F, T> {
     },
     /// The controller's bus state changed.
     BusStateChanged(BusState),
+    /// An error counter reached the error warning limit (96), `true`, or both fell back below
+    /// it, `false`.
+    ///
+    /// This follows the counters, apart from [`BusStateChanged`](Self::BusStateChanged): it is
+    /// still `true` while the controller is error passive or bus-off. Changes that come faster
+    /// than they are read may be merged, so a change and its reverse can go unreported.
+    ErrorWarning(bool),
+    /// The controller saw a bus error, sending or receiving.
+    ///
+    /// Only reported if the backend's configuration asks for it: on a faulty bus there can be
+    /// thousands a second. A backend that counts bus errors
+    /// ([`BusStatistics::bus_errors`](crate::BusStatistics)) counts each, reported or not.
+    /// Reporting one never costs a frame or a transmission its report: when the backend's
+    /// queue of events is short of room, bus errors are left out first.
+    BusError(BusErrorKind),
 }
 
 /// An enumeration of possible error outcome from [`ConfirmedTransmit::try_transmit`].
@@ -235,8 +262,9 @@ pub trait ConfirmedTransmit<F> {
     }
 }
 
-/// Receive a channel's [`Event`]s: frames of type `F` received, transmission outcomes and
-/// changes in its bus state, in the order they happened.
+/// Receive a channel's [`Event`]s: frames of type `F` received, transmission outcomes, changes
+/// in its bus state and, where the backend reports them, its error warning and bus errors, in the
+/// order they happened.
 ///
 /// Implemented with [`ConfirmedTransmit`] by a confirmed channel: see [the module](self) for why
 /// such a channel offers neither [`Receive`](crate::Receive) nor [`Transmit`](crate::Transmit).
