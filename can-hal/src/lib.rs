@@ -301,6 +301,30 @@ mod tests {
     }
 
     #[test]
+    fn frame_conversions() {
+        let id = CanId::new_standard(0x200).unwrap();
+        let classic = CanFrame::new(id, &[0xFF]).unwrap();
+        let fd = CanFdFrame::new(id, &[0; 12], true, false).unwrap();
+
+        assert_eq!(Frame::from(classic.clone()), Frame::Can(classic.clone()));
+        assert_eq!(Frame::from(fd.clone()), Frame::Fd(fd.clone()));
+
+        assert_eq!(
+            CanFrame::try_from(Frame::Can(classic.clone())),
+            Ok(classic.clone())
+        );
+        assert_eq!(
+            CanFrame::try_from(Frame::Fd(fd.clone())),
+            Err(Frame::Fd(fd.clone()))
+        );
+        assert_eq!(CanFdFrame::try_from(Frame::Fd(fd.clone())), Ok(fd));
+        assert_eq!(
+            CanFdFrame::try_from(Frame::Can(classic.clone())),
+            Err(Frame::Can(classic))
+        );
+    }
+
+    #[test]
     fn timestamped_wrapper() {
         let id = CanId::new_standard(0x100).unwrap();
         let frame = CanFrame::new(id, &[1, 2]).unwrap();
