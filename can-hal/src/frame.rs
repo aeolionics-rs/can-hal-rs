@@ -298,6 +298,44 @@ impl Frame {
     }
 }
 
+impl From<CanFrame> for Frame {
+    fn from(frame: CanFrame) -> Self {
+        Self::Can(frame)
+    }
+}
+
+impl From<CanFdFrame> for Frame {
+    fn from(frame: CanFdFrame) -> Self {
+        Self::Fd(frame)
+    }
+}
+
+/// The classic frame a [`Frame`] holds. An FD frame is given back as the
+/// error.
+impl TryFrom<Frame> for CanFrame {
+    type Error = Frame;
+
+    fn try_from(frame: Frame) -> Result<Self, Frame> {
+        match frame {
+            Frame::Can(frame) => Ok(frame),
+            Frame::Fd(_) => Err(frame),
+        }
+    }
+}
+
+/// The FD frame a [`Frame`] holds. A classic frame is given back as the
+/// error.
+impl TryFrom<Frame> for CanFdFrame {
+    type Error = Frame;
+
+    fn try_from(frame: Frame) -> Result<Self, Frame> {
+        match frame {
+            Frame::Fd(frame) => Ok(frame),
+            Frame::Can(_) => Err(frame),
+        }
+    }
+}
+
 /// A received frame paired with its timestamp.
 ///
 /// The timestamp type `T` is chosen by the backend implementation.
