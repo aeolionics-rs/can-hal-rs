@@ -76,7 +76,7 @@ any backend:
 | `Transmit` / `Receive` | Send/receive classic CAN frames |
 | `TransmitFd` / `ReceiveFd` | Send/receive CAN FD frames (`ReceiveFd` returns `Frame` enum) |
 | `Filterable` | Set/clear hardware acceptance filters |
-| `BusStatus` | Query bus state (ErrorActive/Passive/BusOff) and error counters |
+| `BusStatus` | Query bus state (ErrorActive/Warning/Passive/BusOff) and error counters |
 | `CanError` | Blanket trait: `Error + Send + Sync + 'static` |
 | `Async*` variants | Async versions of Transmit/Receive/TransmitFd/ReceiveFd (behind `async` feature) |
 

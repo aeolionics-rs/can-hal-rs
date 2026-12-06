@@ -470,7 +470,14 @@ fn sysfs_error_counters(fd: i32) -> Result<ErrorCounters, PcanError> {
 /// nothing about it, so they're ignored. Any other status (e.g.
 /// `PCAN_ERROR_ILLHW` for an unplugged adapter, or `PCAN_ERROR_INITIALIZE`)
 /// means there's no bus state to read, and is returned as an error.
-const fn bus_state_from_status(status: u32) -> Result<BusState, PcanError> {
+///
+/// The warning and error-passive flags differ by platform. libpcanbasic on
+/// Linux reports the warning limit as BUSLIGHT and error passive as BUSHEAVY
+/// (plus BUSPASSIVE on an FD channel). Elsewhere the flags are read as
+/// PCANBasic.h names them: BUSHEAVY the warning limit and BUSPASSIVE error
+/// passive. On Windows a classic channel reports BUSPASSIVE only with
+/// `ffi::PARAM_CLASSIC_HARDWARE_STATUS` set, which `connect()` does.
+pub(crate) const fn bus_state_from_status(status: u32) -> Result<BusState, PcanError> {
     const BUS_FLAGS: u32 = ffi::PCAN_ERROR_BUSLIGHT
         | ffi::PCAN_ERROR_BUSHEAVY
         | ffi::PCAN_ERROR_BUSPASSIVE
@@ -485,18 +492,24 @@ const fn bus_state_from_status(status: u32) -> Result<BusState, PcanError> {
         Err(PcanError::Pcan(PcanStatus(status)))
     } else if status & ffi::PCAN_ERROR_BUSOFF != 0 {
         Ok(BusState::BusOff)
-    } else if status & ffi::PCAN_ERROR_BUSPASSIVE != 0 || status & ffi::PCAN_ERROR_BUSHEAVY != 0 {
-        // libpcanbasic on Linux reports error passive as BUSHEAVY (plus
-        // BUSPASSIVE on an FD channel) and the warning limit as BUSLIGHT.
-        // PCANBasic.h names BUSHEAVY the warning limit, so where PCAN-Basic
-        // reports it that way, the warning limit reads as ErrorPassive, as it
-        // does on Kvaser.
+    } else if status & PASSIVE_FLAGS != 0 {
         Ok(BusState::ErrorPassive)
+    } else if status & WARNING_FLAGS != 0 {
+        Ok(BusState::ErrorWarning)
     } else {
-        // PCAN_ERROR_OK or PCAN_ERROR_BUSLIGHT
         Ok(BusState::ErrorActive)
     }
 }
+
+#[cfg(target_os = "linux")]
+const PASSIVE_FLAGS: u32 = ffi::PCAN_ERROR_BUSPASSIVE | ffi::PCAN_ERROR_BUSHEAVY;
+#[cfg(target_os = "linux")]
+const WARNING_FLAGS: u32 = ffi::PCAN_ERROR_BUSLIGHT;
+
+#[cfg(not(target_os = "linux"))]
+const PASSIVE_FLAGS: u32 = ffi::PCAN_ERROR_BUSPASSIVE;
+#[cfg(not(target_os = "linux"))]
+const WARNING_FLAGS: u32 = ffi::PCAN_ERROR_BUSHEAVY;
 
 #[cfg(test)]
 mod tests {
@@ -509,15 +522,12 @@ mod tests {
             BusState::ErrorActive
         );
         assert_eq!(
-            bus_state_from_status(ffi::PCAN_ERROR_BUSLIGHT).unwrap(),
-            BusState::ErrorActive
-        );
-        assert_eq!(
-            bus_state_from_status(ffi::PCAN_ERROR_BUSHEAVY).unwrap(),
+            bus_state_from_status(ffi::PCAN_ERROR_BUSPASSIVE).unwrap(),
             BusState::ErrorPassive
         );
+        // An error passive channel is past the warning limit too.
         assert_eq!(
-            bus_state_from_status(ffi::PCAN_ERROR_BUSPASSIVE).unwrap(),
+            bus_state_from_status(ffi::PCAN_ERROR_BUSPASSIVE | WARNING_FLAGS).unwrap(),
             BusState::ErrorPassive
         );
         assert_eq!(
@@ -528,6 +538,40 @@ mod tests {
         assert_eq!(
             bus_state_from_status(ffi::PCAN_ERROR_BUSOFF | ffi::PCAN_ERROR_QOVERRUN).unwrap(),
             BusState::BusOff
+        );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn bus_state_from_linux_warning_and_passive_flags() {
+        assert_eq!(
+            bus_state_from_status(ffi::PCAN_ERROR_BUSLIGHT).unwrap(),
+            BusState::ErrorWarning
+        );
+        assert_eq!(
+            bus_state_from_status(ffi::PCAN_ERROR_BUSHEAVY).unwrap(),
+            BusState::ErrorPassive
+        );
+        assert_eq!(
+            bus_state_from_status(ffi::PCAN_ERROR_BUSHEAVY | ffi::PCAN_ERROR_BUSPASSIVE).unwrap(),
+            BusState::ErrorPassive
+        );
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    #[test]
+    fn bus_state_from_header_warning_and_passive_flags() {
+        assert_eq!(
+            bus_state_from_status(ffi::PCAN_ERROR_BUSLIGHT).unwrap(),
+            BusState::ErrorActive
+        );
+        assert_eq!(
+            bus_state_from_status(ffi::PCAN_ERROR_BUSHEAVY).unwrap(),
+            BusState::ErrorWarning
+        );
+        assert_eq!(
+            bus_state_from_status(ffi::PCAN_ERROR_BUSHEAVY | ffi::PCAN_ERROR_BUSPASSIVE).unwrap(),
+            BusState::ErrorPassive
         );
     }
 

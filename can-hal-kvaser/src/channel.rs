@@ -446,14 +446,7 @@ impl<Mode> BusStatus for KvaserChannel<Mode> {
         let mut flags: c_ulong = 0;
         // SAFETY: canReadStatus was loaded from canlib; handle is valid
         check_status(unsafe { (self.lib.read_status)(self.handle, &mut flags) })?;
-
-        if flags & CAN_STAT_BUS_OFF != 0 {
-            Ok(BusState::BusOff)
-        } else if flags & (CAN_STAT_ERROR_PASSIVE | CAN_STAT_ERROR_WARNING) != 0 {
-            Ok(BusState::ErrorPassive)
-        } else {
-            Ok(BusState::ErrorActive)
-        }
+        Ok(bus_state_from_flags(flags))
     }
 
     fn error_counters(&self) -> Result<ErrorCounters, KvaserError> {
@@ -472,9 +465,51 @@ impl<Mode> BusStatus for KvaserChannel<Mode> {
     }
 }
 
+/// Map `canReadStatus` flags to a [`BusState`].
+///
+/// Where more than one state flag is set, the most severe wins. Flags that
+/// say nothing about the error state, such as pending messages, are ignored.
+const fn bus_state_from_flags(flags: c_ulong) -> BusState {
+    if flags & CAN_STAT_BUS_OFF != 0 {
+        BusState::BusOff
+    } else if flags & CAN_STAT_ERROR_PASSIVE != 0 {
+        BusState::ErrorPassive
+    } else if flags & CAN_STAT_ERROR_WARNING != 0 {
+        BusState::ErrorWarning
+    } else {
+        BusState::ErrorActive
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bus_state_from_status_flags() {
+        assert_eq!(bus_state_from_flags(0), BusState::ErrorActive);
+        assert_eq!(
+            bus_state_from_flags(CAN_STAT_ERROR_WARNING),
+            BusState::ErrorWarning
+        );
+        assert_eq!(
+            bus_state_from_flags(CAN_STAT_ERROR_PASSIVE),
+            BusState::ErrorPassive
+        );
+        assert_eq!(
+            bus_state_from_flags(CAN_STAT_ERROR_WARNING | CAN_STAT_ERROR_PASSIVE),
+            BusState::ErrorPassive
+        );
+        assert_eq!(bus_state_from_flags(CAN_STAT_BUS_OFF), BusState::BusOff);
+        assert_eq!(
+            bus_state_from_flags(
+                CAN_STAT_BUS_OFF | CAN_STAT_ERROR_PASSIVE | CAN_STAT_ERROR_WARNING
+            ),
+            BusState::BusOff
+        );
+        // Other flags say nothing about the error state.
+        assert_eq!(bus_state_from_flags(0x0000_0010), BusState::ErrorActive);
+    }
 
     fn accepts(code: u32, mask: u32, id: u32) -> bool {
         id & mask == code

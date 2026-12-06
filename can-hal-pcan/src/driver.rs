@@ -452,7 +452,38 @@ impl PcanChannelBuilder<Classic> {
         let status =
             unsafe { (self.lib.initialize)(self.handle, self.state.bitrate_const(), 0, 0, 0) };
         check_status(status)?;
+        #[cfg(windows)]
+        report_error_passive(&self.lib, self.handle);
         finalize_channel(self.lib, self.handle)
+    }
+}
+
+/// Have `CAN_GetStatus` report error passive on a classic channel, which
+/// PCAN-Basic on Windows otherwise reports as the warning limit (see
+/// [`ffi::PARAM_CLASSIC_HARDWARE_STATUS`]). If PCAN-Basic rejects the
+/// parameter, or `CAN_GetStatus` fails with it set, the channel goes without.
+#[cfg(windows)]
+fn report_error_passive(lib: &PcanLibrary, handle: u16) {
+    let set = |value: u32| {
+        let mut value = value;
+        // SAFETY: set_value() was loaded from PCANBasic, handle was just
+        // initialized, and value is a u32 that outlives the call.
+        unsafe {
+            (lib.set_value)(
+                handle,
+                ffi::PARAM_CLASSIC_HARDWARE_STATUS,
+                std::ptr::addr_of_mut!(value).cast(),
+                4,
+            )
+        }
+    };
+    if set(ffi::PCAN_PARAMETER_ON) != ffi::PCAN_ERROR_OK {
+        return;
+    }
+    // SAFETY: get_status() was loaded from PCANBasic and handle is valid.
+    let status = unsafe { (lib.get_status)(handle) };
+    if crate::channel::bus_state_from_status(status).is_err() {
+        set(ffi::PCAN_PARAMETER_OFF);
     }
 }
 

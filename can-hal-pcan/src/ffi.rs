@@ -119,6 +119,19 @@ pub const PCAN_MESSAGE_FILTER: u8 = 0x04;
 pub const PCAN_BUSOFF_AUTORESET: u8 = 0x07;
 pub const PCAN_LISTEN_ONLY: u8 = 0x08;
 
+/// Not in PCANBasic.h, so the name is ours. PCANBasic.dll on Windows
+/// (5.1.0.1194) takes it on a channel initialized for classic CAN: set to
+/// `PCAN_PARAMETER_ON`, `CAN_GetStatus` asks the driver for the hardware
+/// status, as it does on an FD channel, which adds BUSPASSIVE in error
+/// passive. `CAN_Initialize` clears it.
+#[cfg(windows)]
+pub const PARAM_CLASSIC_HARDWARE_STATUS: u8 = 0x82;
+
+#[cfg(windows)]
+pub const PCAN_PARAMETER_OFF: u32 = 0;
+#[cfg(windows)]
+pub const PCAN_PARAMETER_ON: u32 = 1;
+
 // Values for PCAN_MESSAGE_FILTER.
 pub const PCAN_FILTER_CLOSE: u32 = 0;
 pub const PCAN_FILTER_OPEN: u32 = 1;

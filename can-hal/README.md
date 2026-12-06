@@ -22,7 +22,7 @@ This crate is `no_std`-compatible (requires Rust 1.81+). The `std` feature is en
 
 ```toml
 [dependencies]
-can-hal-rs = { version = "0.4", default-features = false }
+can-hal-rs = { version = "0.5", default-features = false }
 ```
 
 ## Traits

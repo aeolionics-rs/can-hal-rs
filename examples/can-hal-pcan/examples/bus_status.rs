@@ -48,8 +48,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
         let state_str = match state {
             BusState::ErrorActive => "Error Active (normal)",
+            BusState::ErrorWarning => "Error Warning",
             BusState::ErrorPassive => "Error Passive",
             BusState::BusOff => "Bus Off",
+            _ => "Unknown",
         };
 
         println!("Bus: {state_str}  |  {counters}");
