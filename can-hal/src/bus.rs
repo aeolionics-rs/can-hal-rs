@@ -1,6 +1,8 @@
 use crate::error::CanError;
 
-/// The error state of a CAN bus controller.
+/// The error state of a CAN bus controller when operating in normal mode.
+///
+/// In other modes, such as listen-only, the state is implementation defined.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum BusState {
