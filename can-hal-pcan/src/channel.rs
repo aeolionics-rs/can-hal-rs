@@ -475,8 +475,9 @@ fn sysfs_error_counters(fd: i32) -> Result<ErrorCounters, PcanError> {
 /// Linux reports the warning limit as BUSLIGHT and error passive as BUSHEAVY
 /// (plus BUSPASSIVE on an FD channel). Elsewhere the flags are read as
 /// PCANBasic.h names them: BUSHEAVY the warning limit and BUSPASSIVE error
-/// passive.
-const fn bus_state_from_status(status: u32) -> Result<BusState, PcanError> {
+/// passive. On Windows a classic channel reports BUSPASSIVE only with
+/// `ffi::PARAM_CLASSIC_HARDWARE_STATUS` set, which `connect()` does.
+pub(crate) const fn bus_state_from_status(status: u32) -> Result<BusState, PcanError> {
     const BUS_FLAGS: u32 = ffi::PCAN_ERROR_BUSLIGHT
         | ffi::PCAN_ERROR_BUSHEAVY
         | ffi::PCAN_ERROR_BUSPASSIVE
