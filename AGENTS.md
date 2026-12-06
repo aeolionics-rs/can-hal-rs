@@ -90,7 +90,7 @@ runtime ones. Their channels are likewise parameterized: `PcanChannel<Classic>`
 implements `Transmit + Receive`; `PcanChannel<Fd>` implements `TransmitFd + ReceiveFd`.
 Both implement `Filterable` and `BusStatus`. SocketCAN's timing is set by the OS, so its
 builder only picks the interface, and one `SocketCanChannel` implements both the classic
-and FD traits, plus `Filterable`.
+and FD traits, plus `Filterable` and `BusStatus`.
 
 Sample points are wrapped in a `can_hal::SamplePoint` newtype with a `const fn`
 constructor that asserts `[500, 950]` per-mille at compile time when used in a
@@ -107,7 +107,9 @@ of this.
 
 **Error counters:** Kvaser reads them from CANlib. PCAN-Basic has no parameter for them,
 so on Linux the PCAN backend reads the copy PEAK's driver keeps (`tx_errors` / `rx_errors`
-in sysfs), and on Windows `error_counters()` returns `PcanError::Unsupported`.
+in sysfs), and on Windows `error_counters()` returns `PcanError::Unsupported`. SocketCAN
+reads the state and the counters from the kernel over netlink; a `vcan` interface has
+neither, so both return `SocketCanError::Unsupported`.
 
 ### Builder API per backend
 
@@ -164,6 +166,7 @@ Each backend has an example crate under `examples/`, with one example per file i
 cargo run -p can-hal-socketcan-examples --example socketcan_send -- vcan0
 cargo run -p can-hal-socketcan-examples --example socketcan_receive -- vcan0
 cargo run -p can-hal-socketcan-examples --example filter -- vcan0
+cargo run -p can-hal-socketcan-examples --example bus_status -- can0
 
 # PCAN (requires PCAN hardware + library)
 cargo run -p can-hal-pcan-examples --example pcan_send
@@ -306,7 +309,7 @@ PCAN and Kvaser follow this pattern; SocketCAN has only `driver.rs` (a plain bui
 |---|---|
 | `driver.rs` | Concrete driver type + typestate `ChannelBuilder<Mode>` |
 | `mode.rs` | Type-state markers (`Initial`, `Classic`, `Fd`, `*Explicit`) with private state (PCAN and Kvaser only) |
-| `channel.rs` | `Transmit`, `Receive`, `TransmitFd`, `ReceiveFd`, `Filterable` impls (split by mode); `BusStatus` on PCAN/Kvaser only |
+| `channel.rs` | `Transmit`, `Receive`, `TransmitFd`, `ReceiveFd`, `Filterable` and `BusStatus` impls (split by mode on PCAN/Kvaser) |
 | `convert.rs` | Conversions between `can-hal` frame types and vendor-specific types |
 | `error.rs` | Backend error type implementing `CanError` |
 | `ffi.rs` | FFI bindings (PCAN and Kvaser only) |

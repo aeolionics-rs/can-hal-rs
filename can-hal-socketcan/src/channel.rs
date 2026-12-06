@@ -1,8 +1,10 @@
 use std::io;
 use std::time::{Duration, Instant};
 
-use socketcan::{CanFdSocket, Socket, SocketOptions};
+use socketcan::nl::CanState;
+use socketcan::{CanFdSocket, CanInterface, Socket, SocketOptions};
 
+use can_hal::bus::{BusState, BusStatus, ErrorCounters};
 use can_hal::channel::{Receive, ReceiveFd, Transmit, TransmitFd};
 use can_hal::filter::{Filter, Filterable};
 use can_hal::frame::{CanFdFrame, CanFrame, Frame, Timestamped};
@@ -12,22 +14,28 @@ use crate::error::SocketCanError;
 
 /// A CAN channel backed by a Linux SocketCAN FD socket.
 ///
-/// Implements `Transmit`, `Receive`, `TransmitFd`, `ReceiveFd`, and `Filterable`.
+/// Implements `Transmit`, `Receive`, `TransmitFd`, `ReceiveFd`, `Filterable`
+/// and `BusStatus`.
 ///
 /// Created via [`SocketCanDriver`](crate::SocketCanDriver) or
 /// [`SocketCanChannel::open`].
 pub struct SocketCanChannel {
     socket: CanFdSocket,
     nonblocking: bool,
+    /// The interface, for its state over netlink; `None` for a channel bound
+    /// to every CAN interface (index 0).
+    iface: Option<CanInterface>,
 }
 
 impl SocketCanChannel {
     /// Open a channel on the named interface (e.g., `"vcan0"`, `"can0"`).
     pub fn open(ifname: &str) -> Result<Self, SocketCanError> {
         let socket = CanFdSocket::open(ifname)?;
+        let iface = CanInterface::open(ifname).map_err(io::Error::from)?;
         Ok(Self {
             socket,
             nonblocking: false,
+            iface: Some(iface),
         })
     }
 
@@ -37,7 +45,14 @@ impl SocketCanChannel {
         Ok(Self {
             socket,
             nonblocking: false,
+            iface: (ifindex != 0).then(|| CanInterface::open_iface(ifindex)),
         })
+    }
+
+    fn iface(&self) -> Result<&CanInterface, SocketCanError> {
+        self.iface.as_ref().ok_or(SocketCanError::Unsupported(
+            "a channel bound to every CAN interface has no bus state",
+        ))
     }
 
     fn ensure_blocking(&mut self) -> Result<(), SocketCanError> {
@@ -230,5 +245,85 @@ impl Filterable for SocketCanChannel {
     fn clear_filters(&mut self) -> Result<(), Self::Error> {
         self.socket.set_filter_accept_all()?;
         Ok(())
+    }
+}
+
+/// Reads the interface's state and error counters from the kernel, over
+/// netlink, as `ip -details link show` does.
+///
+/// An interface that isn't a CAN controller, such as `vcan`, has neither, and
+/// both methods return [`SocketCanError::Unsupported`]. So does
+/// `error_counters()` where the controller's driver doesn't report them.
+impl BusStatus for SocketCanChannel {
+    type Error = SocketCanError;
+
+    fn bus_state(&self) -> Result<BusState, Self::Error> {
+        let state = self.iface()?.state().map_err(netlink_error)?;
+        match state.map(bus_state_from_can_state) {
+            Some(Some(state)) => Ok(state),
+            Some(None) => Err(SocketCanError::Io(io::Error::other(
+                "the CAN interface is stopped or sleeping",
+            ))),
+            None => Err(SocketCanError::Unsupported(
+                "the interface reports no CAN state",
+            )),
+        }
+    }
+
+    fn error_counters(&self) -> Result<ErrorCounters, Self::Error> {
+        let counters = self.iface()?.berr_counter().map_err(netlink_error)?.ok_or(
+            SocketCanError::Unsupported("the interface doesn't report error counters"),
+        )?;
+        // A receive counter can pass 255; the trait's counters are u8.
+        #[allow(clippy::cast_possible_truncation)] // clamped to 255 first
+        Ok(ErrorCounters {
+            transmit: counters.txerr.min(255) as u8,
+            receive: counters.rxerr.min(255) as u8,
+        })
+    }
+}
+
+/// Map the kernel's CAN state to a [`BusState`], or `None` for a controller
+/// that is stopped or asleep, which has no bus state.
+const fn bus_state_from_can_state(state: CanState) -> Option<BusState> {
+    match state {
+        CanState::ErrorActive => Some(BusState::ErrorActive),
+        CanState::ErrorWarning => Some(BusState::ErrorWarning),
+        CanState::ErrorPassive => Some(BusState::ErrorPassive),
+        CanState::BusOff => Some(BusState::BusOff),
+        CanState::Stopped | CanState::Sleeping => None,
+    }
+}
+
+/// A netlink query failed. Its error type is the netlink library's, so keep
+/// only its message.
+fn netlink_error(e: impl std::fmt::Display) -> SocketCanError {
+    SocketCanError::Io(io::Error::other(e.to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bus_state_from_kernel_states() {
+        assert_eq!(
+            bus_state_from_can_state(CanState::ErrorActive),
+            Some(BusState::ErrorActive)
+        );
+        assert_eq!(
+            bus_state_from_can_state(CanState::ErrorWarning),
+            Some(BusState::ErrorWarning)
+        );
+        assert_eq!(
+            bus_state_from_can_state(CanState::ErrorPassive),
+            Some(BusState::ErrorPassive)
+        );
+        assert_eq!(
+            bus_state_from_can_state(CanState::BusOff),
+            Some(BusState::BusOff)
+        );
+        assert_eq!(bus_state_from_can_state(CanState::Stopped), None);
+        assert_eq!(bus_state_from_can_state(CanState::Sleeping), None);
     }
 }
