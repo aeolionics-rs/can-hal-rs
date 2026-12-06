@@ -172,6 +172,81 @@ fn test_kvaser_bus_status_fd() {
 }
 
 // ---------------------------------------------------------------------------
+// Bus status with no other node on the bus: a frame nobody acknowledges is
+// retransmitted with an acknowledgement error each time, raising the transmit
+// error counter by 8, through the warning limit (96) to error passive (128).
+// There it stops: an acknowledgement error in error passive doesn't raise the
+// counter. So the transmitter must settle at ErrorPassive, not ErrorWarning.
+// This needs the other adapter closed, so that it acknowledges nothing.
+// ---------------------------------------------------------------------------
+
+/// Transmit one frame on `ch`, with no other node to acknowledge it, and wait
+/// for the controller to settle in error passive.
+fn assert_unacknowledged_goes_error_passive<C>(ch: &mut C, name: &str)
+where
+    C: Transmit + BusStatus,
+    <C as Transmit>::Error: std::fmt::Debug,
+    <C as BusStatus>::Error: std::fmt::Debug,
+{
+    let frame = CanFrame::new(CanId::new_standard(0x1A0).unwrap(), &[0x55; 8]).unwrap();
+    ch.transmit(&frame).expect("transmit");
+
+    let deadline = Instant::now() + Duration::from_secs(1);
+    let mut state = ch.bus_state().expect("bus_state");
+    while state != BusState::ErrorPassive && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(10));
+        state = ch.bus_state().expect("bus_state");
+    }
+    assert_eq!(
+        state,
+        BusState::ErrorPassive,
+        "{name}: an unacknowledged frame should leave the transmitter error passive"
+    );
+
+    // The retransmissions go on, but the counter, and so the state, stays.
+    thread::sleep(Duration::from_millis(100));
+    assert_eq!(
+        ch.bus_state().expect("bus_state"),
+        BusState::ErrorPassive,
+        "{name}: the transmitter should stay error passive"
+    );
+}
+
+#[test]
+fn test_kvaser_unacknowledged_goes_error_passive() {
+    let driver = can_hal_kvaser::KvaserDriver::new().unwrap();
+    let mut ch = driver
+        .channel(0)
+        .classic(500_000)
+        .unwrap()
+        .connect()
+        .unwrap();
+    assert_unacknowledged_goes_error_passive(&mut ch, "Kvaser");
+    let counters = ch.error_counters().expect("error_counters");
+    assert!(
+        counters.transmit >= 128,
+        "Kvaser is error passive but reports {counters:?}"
+    );
+    drop(ch);
+    // Let the bus settle before the next test opens channels.
+    thread::sleep(Duration::from_millis(200));
+}
+
+#[test]
+fn test_pcan_unacknowledged_goes_error_passive() {
+    let driver = can_hal_pcan::PcanDriver::new().unwrap();
+    let mut ch = driver
+        .channel(0)
+        .unwrap()
+        .classic(ClassicBitrate::Br500K)
+        .connect()
+        .unwrap();
+    assert_unacknowledged_goes_error_passive(&mut ch, "PCAN");
+    drop(ch);
+    thread::sleep(Duration::from_millis(200));
+}
+
+// ---------------------------------------------------------------------------
 // FD-mode hardware filter (the existing filter tests are classic only).
 // ---------------------------------------------------------------------------
 

@@ -2,15 +2,23 @@ use crate::error::CanError;
 
 /// The error state of a CAN bus controller.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum BusState {
-    /// Normal operation; both error counters are at most 127. Some backends
-    /// (Kvaser, and PCAN where PCAN-Basic reports the warning state as
-    /// BUSHEAVY) already return `ErrorPassive` once a counter reaches the
-    /// warning limit (96).
+    /// Normal operation; both error counters are below the warning limit.
     ErrorActive,
-    /// An error counter has reached 128 (or the warning limit on the
-    /// backends above). The node still communicates, using passive error
-    /// flags.
+    /// An error counter has reached the warning limit, but not 128.
+    ///
+    /// ISO 11898-1 defines three fault confinement states: error active,
+    /// error passive and bus-off. This is not a fourth: the node is still
+    /// error active and behaves as such. Most controllers report it, as an
+    /// early sign that the error counters are climbing.
+    ///
+    /// The limit is implementation defined: usually 96, and configurable on
+    /// some controllers. A backend that can't tell this state reports
+    /// `ErrorActive` until a counter reaches 128.
+    ErrorWarning,
+    /// An error counter has reached 128. The node still communicates, using
+    /// passive error flags.
     ErrorPassive,
     /// The transmit error counter exceeded 255. No frames are sent or
     /// received until recovery.
