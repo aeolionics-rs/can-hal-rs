@@ -107,15 +107,13 @@ pub enum Event<F, T> {
         /// What became of it.
         outcome: Outcome<T>,
     },
-    /// The controller's bus state changed.
-    BusStateChanged(BusState),
-    /// An error counter reached the error warning limit (96), `true`, or both fell back below
-    /// it, `false`.
+    /// The controller's bus state changed, to the state given: to or from
+    /// [`BusState::ErrorWarning`] too, where the backend tells it.
     ///
-    /// This follows the counters, apart from [`BusStateChanged`](Self::BusStateChanged): it is
-    /// still `true` while the controller is error passive or bus-off. Changes that come faster
-    /// than they are read may be merged, so a change and its reverse can go unreported.
-    ErrorWarning(bool),
+    /// Changes that come faster than they are read may be merged, so a change and its reverse
+    /// can go unreported; but once every event is read, the last change reported is to the state
+    /// the controller is in.
+    BusStateChanged(BusState),
     /// The controller saw a bus error, sending or receiving.
     ///
     /// Only reported if the backend's configuration asks for it: on a faulty bus there can be
@@ -263,8 +261,7 @@ pub trait ConfirmedTransmit<F> {
 }
 
 /// Receive a channel's [`Event`]s: frames of type `F` received, transmission outcomes, changes
-/// in its bus state and, where the backend reports them, its error warning and bus errors, in the
-/// order they happened.
+/// in its bus state and, where the backend reports them, bus errors, in the order they happened.
 ///
 /// Implemented with [`ConfirmedTransmit`] by a confirmed channel: see [the module](self) for why
 /// such a channel offers neither [`Receive`](crate::Receive) nor [`Transmit`](crate::Transmit).
