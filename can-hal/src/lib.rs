@@ -46,9 +46,7 @@ pub mod timing;
 pub mod async_channel;
 
 // Re-export core types at crate root for convenience.
-pub use bus::{
-    BusErrorKind, BusState, BusStatistics, BusStatus, ErrorCounters, Recover, Statistics,
-};
+pub use bus::{BusErrorKind, BusState, BusStatistics, BusStatus, ErrorCounters, Statistics};
 pub use channel::{Receive, ReceiveFd, Transmit, TransmitFd};
 pub use confirm::{
     Abort, AbortError, ConfirmedTransmit, Event, Failure, Outcome, ReceiveEvents, TransmitId,
