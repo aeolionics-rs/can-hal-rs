@@ -69,29 +69,6 @@ pub trait BusStatus {
     fn error_counters(&self) -> Result<ErrorCounters, Self::Error>;
 }
 
-/// Start a controller's recovery from bus-off.
-///
-/// Not all backends support this - it is an optional trait.
-///
-/// Some controllers recover by themselves (SocketCAN's `restart-ms`, for instance).
-pub trait Recover {
-    type Error: CanError;
-
-    /// Starts recovery from bus-off, and returns without waiting for it to finish.
-    ///
-    /// Recovery finishes once the controller has seen 128 occurrences of 11 recessive bits on
-    /// the bus. To find out when that happens, either poll [`BusStatus::bus_state`] until it is
-    /// no longer [`BusState::BusOff`], or, on a channel read with
-    /// [`ReceiveEvents`](crate::ReceiveEvents), wait for an
-    /// [`Event::BusStateChanged`](crate::Event::BusStateChanged) of [`BusState::ErrorActive`].
-    ///
-    /// If the controller isn't bus-off, or its recovery is already under way, this does nothing
-    /// and returns `Ok(())`: it never disturbs a controller on the bus, nor restarts a
-    /// recovery. So a caller can call it on any `BusStateChanged(BusOff)` without checking the
-    /// state first, which could have changed by then anyway.
-    fn recover(&mut self) -> Result<(), Self::Error>;
-}
-
 /// Running counts from a controller, since it was opened. Each is `None` where the backend
 /// does not report it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
