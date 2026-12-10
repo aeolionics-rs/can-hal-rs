@@ -41,7 +41,7 @@ use std::time::{Duration, Instant};
 use can_hal::channel::{Receive, ReceiveFd, Transmit, TransmitFd};
 use can_hal::filter::{Filter, Filterable};
 use can_hal::frame::{CanFdFrame, CanFrame, Frame, Timestamped};
-use can_hal::CanId;
+use can_hal::{BusStatus, CanId};
 use can_hal_socketcan::{SocketCanChannel, SocketCanDriver, SocketCanError};
 
 /// Virtual CAN interface the tests transmit and receive on.
@@ -637,4 +637,23 @@ fn test_vcan_try_receive_fd_reports_invalid_fd_length() {
     // synchronous), so the first poll reads the 9-byte one.
     assert_invalid_fd(&rx.try_receive_fd());
     assert_sentinel_next(&mut rx, sentinel);
+}
+
+#[test]
+fn test_vcan_has_no_bus_state() {
+    // A virtual interface has no controller, so no error state or counters to
+    // report: both must say so rather than report a healthy bus.
+    let Some(ch) = open() else {
+        return;
+    };
+    assert!(
+        matches!(ch.bus_state(), Err(SocketCanError::Unsupported(_))),
+        "expected Unsupported, got {:?}",
+        ch.bus_state()
+    );
+    assert!(
+        matches!(ch.error_counters(), Err(SocketCanError::Unsupported(_))),
+        "expected Unsupported, got {:?}",
+        ch.error_counters()
+    );
 }

@@ -14,7 +14,7 @@
   </p>
 </div>
 
-Implements `Transmit`, `Receive`, `TransmitFd`, `ReceiveFd`, and `Filterable` over SocketCAN sockets. Bitrate is OS-managed (see "Interface setup" below) so the builder intentionally has no timing methods.
+Implements `Transmit`, `Receive`, `TransmitFd`, `ReceiveFd`, `Filterable` and `BusStatus` over SocketCAN sockets. Bitrate is OS-managed (see "Interface setup" below) so the builder intentionally has no timing methods.
 
 ## Usage
 

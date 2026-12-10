@@ -14,6 +14,9 @@ pub enum SocketCanError {
     /// Not currently returned: an interface that doesn't exist, or isn't a
     /// CAN interface, is reported as [`Io`](Self::Io) (`ENODEV`).
     InvalidInterface(String),
+    /// The interface can't report what was asked, such as the bus state of a
+    /// `vcan` interface.
+    Unsupported(&'static str),
 }
 
 impl fmt::Display for SocketCanError {
@@ -22,6 +25,7 @@ impl fmt::Display for SocketCanError {
             Self::Io(e) => write!(f, "SocketCAN I/O error: {e}"),
             Self::InvalidFrame(msg) => write!(f, "invalid frame: {msg}"),
             Self::InvalidInterface(msg) => write!(f, "invalid interface: {msg}"),
+            Self::Unsupported(msg) => write!(f, "unsupported: {msg}"),
         }
     }
 }
